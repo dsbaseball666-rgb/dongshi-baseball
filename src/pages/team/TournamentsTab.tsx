@@ -2,7 +2,7 @@ import { useMemo, useState } from 'react';
 import type { Game, Tournament, TournamentKind } from '../../types';
 import { useTask } from '../../store/DemoStore';
 import { usePlayers } from '../../sources/hooks';
-import { byNumber, gameResult, jerseyOrder, usePhotos, money, shortDate, TOURNAMENT_KINDS, tournamentStatus, useTournaments, type GameInput, type TournamentInput } from '../../sources/team';
+import { byNumber, gameResult, JERSEY_COLORS, jerseyOrder, jerseysOf, usePhotos, money, shortDate, TOURNAMENT_KINDS, tournamentStatus, useTournaments, type GameInput, type TournamentInput } from '../../sources/team';
 import { todayStr } from '../../lib/date';
 import { LineImageButton } from '../../components/LineImage';
 import { JerseyEditor } from './JerseyEditor';
@@ -223,13 +223,15 @@ function TournamentDetail({ data, t, coach, onEdit }: { data: Data; t: Tournamen
   const { players } = usePlayers();
   const { photos } = usePhotos(coach);
   const [jerseyOpen, setJerseyOpen] = useState(false);
-  // 參賽名單：有球衣號碼的依號碼排在前面
+  // 參賽名單：有球衣號碼的依號碼排在前面（先看紅色球衣，沒有再看白色）
+  const red = jerseysOf(t, 'red');
+  const white = jerseysOf(t, 'white');
   const roster = t.playerIds.slice().sort((a, b) => {
-    const na = t.jerseys[a], nb = t.jerseys[b];
+    const na = red[a] || white[a], nb = red[b] || white[b];
     if (na && nb) return jerseyOrder(na) - jerseyOrder(nb);
     return na ? -1 : nb ? 1 : 0;
   });
-  const numbered = t.playerIds.filter((id) => t.jerseys[id]).length;
+  const numbered = t.playerIds.filter((id) => red[id] || white[id]).length;
   return (
     <Card
       title={t.name}
@@ -276,25 +278,34 @@ function TournamentDetail({ data, t, coach, onEdit }: { data: Data; t: Tournamen
       {t.note && <p className="pre-line small">{t.note}</p>}
       <div className="row-between">
         <h3 className="section-title">
-          參賽名單（{t.playerIds.length} 位{numbered > 0 && `，已編號 ${numbered} 位`}）
+          參賽名單（{t.playerIds.length} 位{numbered > 0 && `，已編號 ${numbered} 位`}）{numbered > 0 && <span className="muted small"> 號碼：紅底＝紅色球衣、白底＝白色球衣</span>}
         </h3>
         {coach && t.playerIds.length > 0 && !jerseyOpen && (
           <span className="form-actions">
             <button type="button" className="btn btn-sm btn-primary" onClick={() => setJerseyOpen(true)}>
-              👕 安排球衣號碼
+              👕 安排球衣號碼（紅／白）
             </button>
-            <LineImageButton key={t.id + t.updatedAt} make={() => jerseyImage(t, players, data.names, photos)} filename={`號碼名單-${t.name}.png`} title={`${t.name} 球員號碼名單`} label="🖼️ 號碼名單圖片" />
+            {JERSEY_COLORS.map((c) => (
+              <LineImageButton
+                key={c.id + t.id + t.updatedAt}
+                make={() => jerseyImage(t, players, data.names, photos, c.id)}
+                filename={`號碼名單-${t.name}-${c.label}.png`}
+                title={`${t.name} 球員號碼名單（${c.label}）`}
+                label={`🖼️ ${c.icon} ${c.label}號碼名單`}
+              />
+            ))}
           </span>
         )}
       </div>
-      {jerseyOpen && <JerseyEditor t={t} all={data.tournaments} players={players} names={data.names} save={(j) => data.saveJerseys(t.id, j)} onDone={() => setJerseyOpen(false)} />}
+      {jerseyOpen && <JerseyEditor t={t} all={data.tournaments} players={players} names={data.names} save={(sets) => data.saveJerseys(t.id, sets)} onDone={() => setJerseyOpen(false)} />}
       {t.playerIds.length === 0 ? (
         <p className="muted small">還沒有設定參賽名單。</p>
       ) : (
         <div className="chip-row">
           {roster.map((id) => (
             <span key={id} className="badge badge-gray roster-chip">
-              {t.jerseys[id] && <span className="jersey-no">{t.jerseys[id]}</span>}
+              {red[id] && <span className="jersey-no jersey-red" title="紅色球衣">{red[id]}</span>}
+              {white[id] && <span className="jersey-no jersey-white" title="白色球衣">{white[id]}</span>}
               {data.names[id] ?? '（已刪除的球員）'}
             </span>
           ))}

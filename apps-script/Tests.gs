@@ -693,9 +693,14 @@ function runSelfTests() {
       expectFail('球衣號碼不能超過 99', jz({ 'TEST-PA': '100' }), 'INVALID');
       expectFail('不在參賽名單的球員不能給號碼', jz({ 'NOPE-1': '5' }), 'INVALID');
       expectFail('球員不能安排球衣號碼', jz({ 'TEST-PA': '1' }, tPA), 'FORBIDDEN');
+      const jw = call('saveJerseys', { tournamentId: tnId, jerseysWhite: { 'TEST-PA': '12', 'TEST-PB': '7' } }, tCoach, Utilities.getUuid());
+      const tnW = call('listTournaments', {}, tPA).data.tournaments.find((t) => t.id === tnId);
+      results.push([jw.ok && tnW && tnW.jerseysWhite['TEST-PA'] === '12' && tnW.jerseysWhite['TEST-PB'] === '7' && tnW.jerseys['TEST-PA'] === '7' && tnW.jerseys['TEST-PB'] === '00', '白色球衣另外一套號碼（可以和紅色不同），只存白色時紅色不變', jw.ok ? '' : jw.error]);
+      expectFail('白色球衣的號碼也不能重複', call('saveJerseys', { tournamentId: tnId, jerseysWhite: { 'TEST-PA': '3', 'TEST-PB': '3' } }, tCoach, Utilities.getUuid()), 'INVALID');
+      expectFail('沒有送號碼會被拒絕', call('saveJerseys', { tournamentId: tnId }, tCoach, Utilities.getUuid()), 'INVALID');
       call('saveTournament', Object.assign({}, tnIn, { id: tnId, playerIds: ['TEST-PA'] }), tCoach, Utilities.getUuid());
       const tnJ2 = call('listTournaments', {}, tCoach).data.tournaments.find((t) => t.id === tnId);
-      results.push([tnJ2 && tnJ2.jerseys['TEST-PA'] === '7' && !('TEST-PB' in tnJ2.jerseys), '修改賽事資料時保留號碼；移出參賽名單的球員不再顯示號碼', JSON.stringify(tnJ2 && tnJ2.jerseys)]);
+      results.push([tnJ2 && tnJ2.jerseys['TEST-PA'] === '7' && !('TEST-PB' in tnJ2.jerseys) && tnJ2.jerseysWhite['TEST-PA'] === '12' && !('TEST-PB' in tnJ2.jerseysWhite), '修改賽事資料時保留紅白兩套號碼；移出參賽名單的球員不再顯示號碼', JSON.stringify(tnJ2 && [tnJ2.jerseys, tnJ2.jerseysWhite])]);
       const dt = call('deleteTournament', { id: tnId }, tCoach, Utilities.getUuid());
       results.push([dt.ok && dt.data.games === 1 && !readAll_('Games').some((g) => g.tournamentId === tnId), '刪除賽事會連同它的比賽一起刪除', dt.ok ? '' : dt.error]);
 

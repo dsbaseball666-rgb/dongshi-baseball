@@ -2,7 +2,7 @@ import type { AttendanceStatus, Game, PracticeDay, Player, Tournament, TrainingW
 import { addDays, formatDateTime, nowIso } from '../../lib/date';
 import { renderPhotoGrid, renderTableImage, renderWeekGridImage, type ImageCell } from '../../lib/noticeImage';
 import { loadImage } from '../../lib/photo';
-import { ATTENDANCE_STATUSES, jerseyOrder, PRACTICE_ICONS, PRESENT_STATUSES, shortDate } from '../../sources/team';
+import { ATTENDANCE_STATUSES, JERSEY_COLORS, jerseyOrder, jerseysOf, type JerseyColor, PRACTICE_ICONS, PRESENT_STATUSES, shortDate } from '../../sources/team';
 
 const TYPE_COLORS: Record<string, { color: string; bg: string; row?: string }> = {
   練球: { color: '#1b5e20', bg: '#d7f0d2' },
@@ -131,10 +131,12 @@ export function trainingWeekImage(w: TrainingWeek, names: Record<string, string>
   });
 }
 
-/** 賽事的球員號碼名單：照片牆（每格「背號 10 周柏竣」＋大頭照），依號碼排，沒號碼的放最後 */
-export async function jerseyImage(t: Tournament, _players: Player[], names: Record<string, string>, photos: Record<string, string> = {}): Promise<HTMLCanvasElement> {
+/** 賽事的球員號碼名單（紅色或白色球衣其中一套）：照片牆（每格「背號 10 周柏竣」＋大頭照），依號碼排，沒號碼的放最後 */
+export async function jerseyImage(t: Tournament, _players: Player[], names: Record<string, string>, photos: Record<string, string> = {}, color: JerseyColor = 'red'): Promise<HTMLCanvasElement> {
+  const jerseys = jerseysOf(t, color);
+  const c = JERSEY_COLORS.find((x) => x.id === color)!;
   const ids = t.playerIds.slice().sort((a, b) => {
-    const na = t.jerseys[a], nb = t.jerseys[b];
+    const na = jerseys[a], nb = jerseys[b];
     if (na && nb) return jerseyOrder(na) - jerseyOrder(nb);
     return na ? -1 : nb ? 1 : 0;
   });
@@ -145,11 +147,11 @@ export async function jerseyImage(t: Tournament, _players: Player[], names: Reco
   // 1～9 號顯示成 01～09（和球隊的名單一樣）
   const shown = (no: string) => (/^[1-9]$/.test(no) ? '0' + no : no);
   return renderPhotoGrid({
-    title: '👕 球員號碼名單',
+    title: `👕 球員號碼名單（${c.icon} ${c.label}）`,
     subtitle: t.name,
     summary: [dates, t.location && `📍${t.location}`, `共 ${ids.length} 人`].filter(Boolean).join('｜'),
     items: ids.map((id) => {
-      const no = t.jerseys[id];
+      const no = jerseys[id];
       const name = names[id] ?? '';
       return { label: no ? `背號 ${shown(no)}　${name}` : `未編號　${name}`, image: imgs[id] };
     }),

@@ -14,7 +14,7 @@
  *   - 所有寫入使用 LockService，並以 requestId 防止重複提交。
  */
 
-const API_VERSION = '5.9.0';
+const API_VERSION = '5.9.1';
 const TZ = 'Asia/Taipei';
 const SESSION_SECONDS = 6 * 60 * 60; // CacheService 上限 6 小時
 const LOGIN_MAX_FAILS = 5;
@@ -61,7 +61,8 @@ const SCHEMA = {
   BudgetItems: ['id', 'year', 'type', 'name', 'amount', 'note', 'createdById', 'createdAt', 'updatedAt'],
   Transactions: ['id', 'year', 'date', 'type', 'itemId', 'title', 'amount', 'handler', 'note', 'createdById', 'createdBy', 'createdAt', 'updatedAt'],
   // jerseys（5.8.4）：這場賽事的球衣號碼 JSON（球員編號 → 號碼文字，例如 "7"、"00"）；只在比賽用，平常不顯示
-  Tournaments: ['id', 'name', 'kind', 'startDate', 'endDate', 'location', 'organizer', 'signupDeadline', 'fee', 'result', 'playerIds', 'note', 'createdById', 'createdAt', 'updatedAt', 'jerseys'],
+  // jerseys 是紅色球衣，jerseysWhite（5.9.1）是白色球衣，兩套號碼分開安排
+  Tournaments: ['id', 'name', 'kind', 'startDate', 'endDate', 'location', 'organizer', 'signupDeadline', 'fee', 'result', 'playerIds', 'note', 'createdById', 'createdAt', 'updatedAt', 'jerseys', 'jerseysWhite'],
   // meetTime／meetPlace／departTime（5.8.6）：集合時間、集合地點、出發時間（給家長的行前通知）
   Games: ['id', 'tournamentId', 'date', 'time', 'opponent', 'location', 'side', 'ourScore', 'oppScore', 'note', 'createdById', 'createdAt', 'updatedAt', 'meetTime', 'meetPlace', 'departTime'],
   // 5.8：教練練球安排（一天多個時段、指定參加人員；playerIds 空白＝全隊）
@@ -3255,41 +3256,57 @@ function deleteTransaction_(ctx) {
 
 function parseTournament_(r) {
   const playerIds = r.playerIds ? r.playerIds.split(',') : [];
-  // 只回傳目前還在參賽名單裡的球員號碼
-  const saved = parseJson_(r.jerseys, {});
-  const jerseys = {};
-  playerIds.forEach((id) => {
-    if (typeof saved[id] === 'string' && JERSEY_RE.test(saved[id])) jerseys[id] = saved[id];
-  });
+  // 只回傳目前還在參賽名單裡的球員號碼（紅色、白色兩套）
+  const pick = (json) => {
+    const saved = parseJson_(json, {});
+    const out = {};
+    playerIds.forEach((id) => {
+      if (typeof saved[id] === 'string' && JERSEY_RE.test(saved[id])) out[id] = saved[id];
+    });
+    return out;
+  };
+  const jerseys = pick(r.jerseys);
+  const jerseysWhite = pick(r.jerseysWhite);
   return {
     id: r.id, name: r.name, kind: r.kind, startDate: r.startDate, endDate: r.endDate, location: r.location, organizer: r.organizer,
-    signupDeadline: r.signupDeadline, fee: Number(r.fee) || 0, result: r.result, playerIds: playerIds, jerseys: jerseys, note: r.note, updatedAt: r.updatedAt,
+    signupDeadline: r.signupDeadline, fee: Number(r.fee) || 0, result: r.result, playerIds: playerIds, jerseys: jerseys, jerseysWhite: jerseysWhite, note: r.note, updatedAt: r.updatedAt,
   };
 }
 
 /** 球衣號碼：0～99，另外接受 00 */
 const JERSEY_RE = /^(00|\d|[1-9]\d)$/;
 
-/** 安排這場賽事的球衣號碼（整份送來：球員編號 → 號碼；空白＝不給號碼） */
+/**
+ * 安排這場賽事的球衣號碼（整份送來：球員編號 → 號碼；空白＝不給號碼）。
+ * jerseys＝紅色球衣、jerseysWhite＝白色球衣；沒送來的那一套不變。每一套裡的號碼不能重複。
+ */
 function saveJerseys_(ctx) {
   const t = findById_('Tournaments', ctx.payload.tournamentId, '賽事', '找不到這個賽事。');
   const roster = t.playerIds ? t.playerIds.split(',') : [];
-  const raw = ctx.payload.jerseys;
-  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) throw apiError_('INVALID', '球衣號碼的格式不正確。');
-  const out = {};
-  const usedBy = {};
-  Object.keys(raw).forEach((id) => {
-    if (roster.indexOf(id) < 0) throw apiError_('INVALID', '只能幫參賽名單裡的球員安排號碼。');
-    const no = str_(raw[id], '球衣號碼', { max: 2 });
-    if (!no) return;
-    if (!JERSEY_RE.test(no)) throw apiError_('INVALID', '球衣號碼請選 0～99 或 00。');
-    if (usedBy[no]) throw apiError_('INVALID', no + ' 號重複了，每個號碼只能給一位球員。');
-    usedBy[no] = id;
-    out[id] = no;
-  });
+  const check = (raw, label) => {
+    if (!raw || typeof raw !== 'object' || Array.isArray(raw)) throw apiError_('INVALID', '球衣號碼的格式不正確。');
+    const out = {};
+    const usedBy = {};
+    Object.keys(raw).forEach((id) => {
+      if (roster.indexOf(id) < 0) throw apiError_('INVALID', '只能幫參賽名單裡的球員安排號碼。');
+      const no = str_(raw[id], '球衣號碼', { max: 2 });
+      if (!no) return;
+      if (!JERSEY_RE.test(no)) throw apiError_('INVALID', '球衣號碼請選 0～99 或 00。');
+      if (usedBy[no]) throw apiError_('INVALID', label + no + ' 號重複了，每個號碼只能給一位球員。');
+      usedBy[no] = id;
+      out[id] = no;
+    });
+    return out;
+  };
+  const p = ctx.payload;
+  if (p.jerseys === undefined && p.jerseysWhite === undefined) throw apiError_('INVALID', '沒有收到球衣號碼。');
+  const fields = { updatedAt: nowIso_() };
+  if (p.jerseys !== undefined) fields.jerseys = JSON.stringify(check(p.jerseys, '紅色球衣 '));
+  if (p.jerseysWhite !== undefined) fields.jerseysWhite = JSON.stringify(check(p.jerseysWhite, '白色球衣 '));
   ensureHeaders_('Tournaments');
-  updateRow_('Tournaments', t._row, Object.assign({}, t, { jerseys: JSON.stringify(out), updatedAt: nowIso_() }));
-  return { jerseys: out };
+  updateRow_('Tournaments', t._row, Object.assign({}, t, fields));
+  const saved = parseTournament_(Object.assign({}, t, fields));
+  return { jerseys: saved.jerseys, jerseysWhite: saved.jerseysWhite };
 }
 
 function parseGame_(r) {

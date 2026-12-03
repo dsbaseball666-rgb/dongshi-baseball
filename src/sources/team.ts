@@ -21,7 +21,7 @@ export type PracticeInput = Pick<PracticeDay, 'date' | 'startTime' | 'endTime' |
 export type ProfileInput = Omit<PlayerProfile, 'updatedBy' | 'updatedAt'>;
 export type BudgetItemInput = Omit<BudgetItem, 'id' | 'amount'> & { id?: string; amount: string };
 export type TransactionInput = Pick<Transaction, 'year' | 'date' | 'type' | 'itemId' | 'title' | 'handler' | 'note'> & { id?: string; amount: string };
-export type TournamentInput = Omit<Tournament, 'id' | 'fee' | 'updatedAt' | 'jerseys'> & { id?: string; fee: string };
+export type TournamentInput = Omit<Tournament, 'id' | 'fee' | 'updatedAt' | 'jerseys' | 'jerseysWhite'> & { id?: string; fee: string };
 export type GameInput = Omit<Game, 'id' | 'ourScore' | 'oppScore'> & { id?: string; ourScore: string; oppScore: string };
 
 /** 依背號排序（沒有背號的排最後），背號相同再依姓名 */
@@ -166,7 +166,7 @@ export function useTournaments() {
   const deleteTournament = useCallback((id: string) => after(api('deleteTournament', { id }, '刪除賽事')), [api, after]);
   const saveGame = useCallback((input: GameInput) => after(api('saveGame', input, '儲存比賽')), [api, after]);
   const deleteGame = useCallback((id: string) => after(api('deleteGame', { id }, '刪除比賽')), [api, after]);
-  const saveJerseys = useCallback((tournamentId: string, jerseys: Record<string, string>) => after(api('saveJerseys', { tournamentId, jerseys }, '儲存球衣號碼')), [api, after]);
+  const saveJerseys = useCallback((tournamentId: string, sets: { jerseys?: Record<string, string>; jerseysWhite?: Record<string, string> }) => after(api('saveJerseys', { tournamentId, ...sets }, '儲存球衣號碼')), [api, after]);
   return { ...q.state.data, loading: q.state.loading, error: q.state.error, reload: q.reload, saveTournament, deleteTournament, saveGame, deleteGame, saveJerseys };
 }
 
@@ -260,6 +260,15 @@ export function shiftTrainingWeek(w: TrainingWeek, weekStart: string): TrainingW
 /* ───────── 球衣號碼（只在賽事用） ───────── */
 
 /** 可以選的號碼：0、00、1～99 */
+/** 紅、白兩套球衣，各有自己的號碼 */
+export type JerseyColor = 'red' | 'white';
+export const JERSEY_COLORS: { id: JerseyColor; label: string; icon: string }[] = [
+  { id: 'red', label: '紅色球衣', icon: '🔴' },
+  { id: 'white', label: '白色球衣', icon: '⚪' },
+];
+/** 某一套球衣的號碼（舊資料沒有白色的就當空的） */
+export const jerseysOf = (t: Pick<Tournament, 'jerseys' | 'jerseysWhite'>, color: JerseyColor): Record<string, string> => (color === 'red' ? t.jerseys : t.jerseysWhite) ?? {};
+
 export const JERSEY_NUMBERS = ['0', '00', ...Array.from({ length: 99 }, (_, i) => String(i + 1))];
 /** 號碼排序：0、00、1、2…99 */
 export const jerseyOrder = (no: string) => (no === '00' ? 0.5 : Number(no));

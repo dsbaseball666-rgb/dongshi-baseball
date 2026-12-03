@@ -585,6 +585,8 @@ export interface Tournament {
   playerIds: string[];
   /** 這場賽事的球衣號碼：球員編號 → 號碼（例如 "7"、"00"）；只在比賽用 */
   jerseys: Record<string, string>;
+  /** 白色球衣的號碼（和紅色球衣分開安排；jerseys 是紅色球衣） */
+  jerseysWhite: Record<string, string>;
   note: string;
   updatedAt: string;
 }
