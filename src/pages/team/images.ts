@@ -131,15 +131,11 @@ export function trainingWeekImage(w: TrainingWeek, names: Record<string, string>
   });
 }
 
-/** 賽事的球員號碼名單（紅色或白色球衣其中一套）：照片牆（每格「背號 10 周柏竣」＋大頭照），依號碼排，沒號碼的放最後 */
+/** 賽事的球員號碼名單（紅色或白色球衣其中一套）：照片牆（每格「背號 10 周柏竣」＋大頭照），依號碼排；這套球衣沒選到號碼的人不放進圖片 */
 export async function jerseyImage(t: Tournament, _players: Player[], names: Record<string, string>, photos: Record<string, string> = {}, color: JerseyColor = 'red'): Promise<HTMLCanvasElement> {
   const jerseys = jerseysOf(t, color);
   const c = JERSEY_COLORS.find((x) => x.id === color)!;
-  const ids = t.playerIds.slice().sort((a, b) => {
-    const na = jerseys[a], nb = jerseys[b];
-    if (na && nb) return jerseyOrder(na) - jerseyOrder(nb);
-    return na ? -1 : nb ? 1 : 0;
-  });
+  const ids = t.playerIds.filter((id) => jerseys[id]).sort((a, b) => jerseyOrder(jerseys[a]) - jerseyOrder(jerseys[b]));
   const dates = t.endDate && t.endDate !== t.startDate ? `${shortDate(t.startDate)}～${shortDate(t.endDate)}` : shortDate(t.startDate);
   // 先把大頭照載入（讀不出來的就當作沒有照片）
   const imgs: Record<string, HTMLImageElement> = {};
@@ -151,9 +147,7 @@ export async function jerseyImage(t: Tournament, _players: Player[], names: Reco
     subtitle: t.name,
     summary: [dates, t.location && `📍${t.location}`, `共 ${ids.length} 人`].filter(Boolean).join('｜'),
     items: ids.map((id) => {
-      const no = jerseys[id];
-      const name = names[id] ?? '';
-      return { label: no ? `背號 ${shown(no)}　${name}` : `未編號　${name}`, image: imgs[id] };
+      return { label: `背號 ${shown(jerseys[id])}　${names[id] ?? ''}`, image: imgs[id] };
     }),
     footer: footer(),
   });

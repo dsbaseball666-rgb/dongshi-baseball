@@ -285,7 +285,8 @@ function TournamentDetail({ data, t, coach, onEdit }: { data: Data; t: Tournamen
             <button type="button" className="btn btn-sm btn-primary" onClick={() => setJerseyOpen(true)}>
               👕 安排球衣號碼（紅／白）
             </button>
-            {JERSEY_COLORS.map((c) => (
+            {/* 這套球衣有人選到號碼才給圖片（沒號碼的人不會出現在圖片裡） */}
+            {JERSEY_COLORS.filter((c) => t.playerIds.some((id) => jerseysOf(t, c.id)[id])).map((c) => (
               <LineImageButton
                 key={c.id + t.id + t.updatedAt}
                 make={() => jerseyImage(t, players, data.names, photos, c.id)}
